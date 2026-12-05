@@ -1,6 +1,6 @@
-# Team name: <your team name>
+# Team name: Abracabracadabra
 
-**Members:** <name (roll number)>, <name (roll number)>
+**Members:** Pranav Bagrecha (26B1043), Shresth Suraiya (26B1067)
 
 ## Our approach
 <!-- 5 to 10 lines: how your bot evaluates positions, how it searches, how it manages time. -->
