@@ -52,8 +52,36 @@ class Chess960Viewer:
         )
 
         self.build_ui()
+        self.bind_navigation_shortcuts()
         self.draw_board()
         self.find_stockfish()
+
+    def bind_navigation_shortcuts(self):
+
+        shortcuts = {
+            "<Left>": self.previous_move,
+            "<Right>": self.next_move,
+            "<Shift-Left>": self.first_move,
+            "<Shift-Right>": self.last_move_position,
+            "<Control-Left>": self.previous_game,
+            "<Control-Right>": self.next_game,
+        }
+
+        for sequence, action in shortcuts.items():
+            self.root.bind_all(
+                sequence,
+                lambda event, action=action: self.handle_navigation_shortcut(
+                    event, action
+                )
+            )
+
+    def handle_navigation_shortcut(self, event, action):
+
+        if isinstance(event.widget, (tk.Entry, ttk.Entry, tk.Text, ttk.Combobox)):
+            return None
+
+        action()
+        return "break"
 
     # ==================================
     # INTERFACE
