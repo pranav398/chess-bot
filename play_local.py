@@ -9,6 +9,7 @@ Examples
   python play_local.py --vs greedy --show           # watch the board move by move
   python play_local.py --vs human                   # play against your bot yourself
   python play_local.py --me examples/greedy_bot.py --vs examples/random_bot.py
+  python play_local.py --me my_bot/bot.py --vs my_bot/v1.py --games 10 --show
   python play_local.py --vs level2 --time 0.5       # Round 2 time limit
   python play_local.py --vs level1 --pgn games.pgn  # save the games
   python play_local.py --variant threecheck         # play under changed rules (finals practice)
@@ -16,6 +17,7 @@ Examples
   python play_local.py --vs stockfish1500           # practise vs Stockfish (needs Stockfish installed)
 
 Opponents: random, greedy, level1, level2, human, or a path to any bot (.py file or folder).
+For bot-vs-bot matches, pass both bot paths with --me and --vs; colours alternate each game.
 """
 
 import argparse
@@ -55,9 +57,9 @@ def make_player(spec, name=None):
 
 def main():
     ap = argparse.ArgumentParser(description="Play local Chess960 games with the official referee.")
-    ap.add_argument("--me", default=str(KIT / "my_bot"), help="your bot: folder with bot.py, or a .py file (default: my_bot)")
-    ap.add_argument("--vs", default="level1", help="opponent: random, greedy, level1, level2, human, stockfish-skill0, stockfish1320, "
-                         "stockfish1500, stockfish2100, stockfish2800, or a path")
+    ap.add_argument("--me", default=str(KIT / "my_bot"), help="first bot: folder with bot.py, or a .py file (default: my_bot)")
+    ap.add_argument("--vs", default="level1", help="second bot: random, greedy, level1, level2, human, stockfish-skill0, stockfish1320, "
+                         "stockfish1500, stockfish2100, stockfish2800, or a bot folder/.py file path")
     ap.add_argument("--games", type=int, default=4, help="number of games; colours alternate (default 4)")
     ap.add_argument("--time", type=float, default=config.DEFAULT_TIME_PER_MOVE, help=f"seconds per move (default {config.DEFAULT_TIME_PER_MOVE} = Round 1)")
     ap.add_argument("--seed", type=int, default=None, help="seed for the Chess960 positions (default: random)")
