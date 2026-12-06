@@ -221,7 +221,6 @@ def position_terms(board):
         key ^= Z_CASTLE[sq]
     return key ^ _ep_key(board), mg, eg, phase
 
-
 def make_move(board, move, key, mg, eg, phase):
     us = board.turn
     them = not us
