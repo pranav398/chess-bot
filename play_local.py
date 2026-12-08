@@ -73,6 +73,11 @@ def main():
         default=4,
         help="number of games"
     )
+    ap.add_argument(
+        "--all-960",
+        action="store_true",
+        help="play every Chess960 position in order, once with each bot colour (1920 games)"
+    )
 
     ap.add_argument(
         "--my-color",
@@ -97,6 +102,13 @@ def main():
     ap.add_argument("--stockfish")
 
     args = ap.parse_args()
+
+    if args.all_960:
+        if args.position is not None:
+            sys.exit("--all-960 cannot be combined with --position.")
+        if args.vs == "human":
+            sys.exit("--all-960 requires a bot opponent.")
+        args.games = 960 * 2
 
     if args.list_variants:
         print("Rule variants:", ", ".join(variants.available()))
@@ -137,16 +149,16 @@ def main():
         except RuntimeError as e:
             sys.exit(str(e))
 
-    n_positions = (args.games + 1) // 2
-
-    if args.position is not None:
+    if args.all_960:
+        positions = list(range(960))
+    elif args.position is not None:
         if not 0 <= args.position <= 959:
             sys.exit("Chess960 position must be between 0 and 959.")
 
-        positions = [args.position] * n_positions
+        positions = [args.position] * ((args.games + 1) // 2)
     else:
         positions = pick_positions(
-            n_positions,
+            (args.games + 1) // 2,
             args.seed if args.seed is not None else random.randrange(10**9)
         )
 
