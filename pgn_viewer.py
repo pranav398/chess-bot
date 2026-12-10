@@ -729,9 +729,16 @@ class Chess960Viewer:
             )
             return
 
+        net_scores = " | ".join(
+            f"{name}: {data['points']:g}"
+            for name, data in sorted(
+                self.standings.items(),
+                key=lambda item: (-item[1]["points"], item[0].lower())
+            )
+        )
         self.file_label.config(
-            text=f"{os.path.basename(path)} | "
-                 f"{len(self.offsets)} games"
+            text=f"{os.path.basename(path)} | {len(self.offsets)} games\n"
+                 f"Net score: {net_scores}"
         )
 
         self.eval_cache.clear()
