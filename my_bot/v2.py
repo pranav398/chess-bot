@@ -1,23 +1,8 @@
-"""
-Chessbot League 2026 - v2.py
-High-performance Chess960 / Standard Chess Engine (Python 3.11).
-Features:
-- Incremental 64-bit Zobrist Hashing (pieces, side, EP, Chess960 castling, pawn key)
-- 2-Bucket Packed Transposition Table (depth-preferred + always-replace) with static eval
-- Fixed-size Direct-Mapped Evaluation Cache & Pawn Structure Cache
-- FastBoard pure-Python Bitboard Engine with Kindergarten sliding tables & staged movegen
-- Seamless python-chess Fallback Engine for any Finals rule-change variants
-"""
-
 import math
 import random
 import time
 import chess
-from chess import (
-  BB_ALL, BB_DIAG_ATTACKS, BB_DIAG_MASKS, BB_FILE_ATTACKS, BB_FILE_MASKS,
-  BB_KING_ATTACKS, BB_KNIGHT_ATTACKS, BB_PAWN_ATTACKS, BB_RANK_ATTACKS,
-  BB_RANK_MASKS, BB_SQUARES,
-)
+from chess import (BB_ALL, BB_DIAG_ATTACKS, BB_DIAG_MASKS, BB_FILE_ATTACKS, BB_FILE_MASKS, BB_KING_ATTACKS, BB_KNIGHT_ATTACKS, BB_PAWN_ATTACKS, BB_RANK_ATTACKS, BB_RANK_MASKS, BB_SQUARES,)
 
 PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING = 1, 2, 3, 4, 5, 6
 BLACK, WHITE = 0, 1
@@ -30,11 +15,11 @@ NO_EVAL = -32768
 
 TT_NONE, TT_UPPER, TT_LOWER, TT_EXACT = 0, 1, 2, 3
 
-TT_SIZE = 1 << 18          # 262,144 slots (131,072 2-slot buckets)
+TT_SIZE = 1 << 18
 TT_MASK = TT_SIZE - 1
-EVAL_CACHE_SIZE = 1 << 16  # 65,536 slots
+EVAL_CACHE_SIZE = 1 << 16
 EVAL_CACHE_MASK = EVAL_CACHE_SIZE - 1
-PAWN_CACHE_SIZE = 1 << 14  # 16,384 slots
+PAWN_CACHE_SIZE = 1 << 14
 PAWN_CACHE_MASK = PAWN_CACHE_SIZE - 1
 
 HISTORY_MAX = 16384
@@ -175,7 +160,6 @@ def rook_attacks(sq: int, occ: int) -> int:
   return RANK_ATK[sq][(occ >> ((sq & 56) + 1)) & 63] | FILE_ATK[sq][(((occ >> (sq & 7)) & 0x0001010101010100) * 0x0080402010080400 >> 58) & 63]
 
 
-# PeSTO-calibrated Piece-Square Tables (rank 8 -> rank 1)
 PAWN_MG = (
   0,0,0,0,0,0,0,0, 98,134,61,95,68,126,34,-11, -6,7,26,31,65,56,25,-20, -14,13,6,21,23,12,17,-23,
   -27,-2,-5,12,17,6,10,-25, -26,-4,-4,-10,3,3,33,-12, -35,-1,-20,-23,-15,24,38,-22, 0,0,0,0,0,0,0,0,
@@ -225,7 +209,6 @@ KING_EG = (
   -18,-4,21,24,27,23,9,-11, -19,-3,11,21,23,16,7,-9, -27,-11,4,13,14,4,-5,-17, -53,-33,-12,-14,-14,-19,-34,-56,
 )
 
-
 def _build_pst():
   mg_t = (None, PAWN_MG, KNIGHT_MG, BISHOP_MG, ROOK_MG, QUEEN_MG, KING_MG)
   eg_t = (None, PAWN_EG, KNIGHT_EG, BISHOP_EG, ROOK_EG, QUEEN_EG, KING_EG)
@@ -239,9 +222,7 @@ def _build_pst():
     psq_eg[BLACK][p] = tuple(-(ev + et[s]) for s in range(64))
   return tuple(tuple(x) for x in psq_mg), tuple(tuple(x) for x in psq_eg)
 
-
 PSQ_MG, PSQ_EG = _build_pst()
-
 
 def _mask(files, ranks):
   bb = 0
@@ -251,7 +232,6 @@ def _mask(files, ranks):
         if 0 <= f < 8:
           bb |= 1 << (r * 8 + f)
   return bb
-
 
 def _build_eval_masks():
   front, passed, behind_adj, shield1, shield2, kzone = ([[0] * 64, [0] * 64] for _ in range(6))
@@ -277,7 +257,6 @@ def _build_eval_masks():
     adj_files, king_flank,
   )
 
-
 FRONT_FILE, PASSED_MASK, BEHIND_ADJ, SHIELD1, SHIELD2, KING_ZONE, ADJACENT_FILES, KING_FLANK = _build_eval_masks()
 
 PASSED_MG = (0, 6, 10, 16, 32, 58, 92, 0)
@@ -285,9 +264,6 @@ PASSED_EG = (0, 14, 22, 38, 66, 108, 165, 0)
 OUTPOST_RANKS = (RANK_BB[2] | RANK_BB[3] | RANK_BB[4], RANK_BB[3] | RANK_BB[4] | RANK_BB[5])
 CENTER_FILES_MASK = FILE_BB[2] | FILE_BB[3] | FILE_BB[4] | FILE_BB[5]
 
-# ---------------------------------------------------------------------------
-# Zobrist Hashing & 2-Bucket Packed Transposition Table / Caches
-# ---------------------------------------------------------------------------
 _z_rng = random.Random(20260960)
 Z_PIECE = tuple(tuple(tuple(_z_rng.getrandbits(64) for _ in range(64)) for _ in range(7)) for _ in range(2))
 Z_CASTLE_RIGHTS = tuple(_z_rng.getrandbits(64) for _ in range(16))
@@ -351,10 +327,6 @@ class SearchTables:
 
 _TABLES = SearchTables()
 
-
-# ---------------------------------------------------------------------------
-# FastBoard Bitboard Engine (Chess960 + Undo Stack)
-# ---------------------------------------------------------------------------
 class FastBoard:
   __slots__ = (
     "bb", "occ", "all_occ", "board64", "turn", "ep", "rights", "halfmove",
@@ -1017,10 +989,6 @@ class FastBoard:
         gain[i - 1] = -gain[i]
     return gain[0]
 
-
-# ---------------------------------------------------------------------------
-# Evaluation (Pawn Cache + Zobrist Eval Cache + Inlined Bitboard Lookups)
-# ---------------------------------------------------------------------------
 def _pawn_structure_fast(pkey: int, wp: int, bp: int):
   idx = pkey & PAWN_CACHE_MASK
   if _TABLES.pawn_keys[idx] == pkey:
@@ -1415,10 +1383,6 @@ def evaluate_fast(fb: FastBoard) -> int:
     t.eval_vals[eidx] = final
   return final
 
-
-# ---------------------------------------------------------------------------
-# Fast Search Engine
-# ---------------------------------------------------------------------------
 LMR_TABLE = tuple(tuple(int(0.75 + math.log(d) * math.log(m) / 2.25) if d and m else 0 for m in range(64)) for d in range(MAX_PLY + 1))
 
 
@@ -2070,10 +2034,6 @@ class FastEngine:
       return chosen
     return root_moves[0]
 
-
-# ---------------------------------------------------------------------------
-# python-chess Fallback Engine (Finals Rule-Variant Compatibility)
-# ---------------------------------------------------------------------------
 def _ep_zobrist_chess(board: chess.Board) -> int:
   ep = board.ep_square
   if ep is not None and BB_PAWN_ATTACKS[not board.turn][ep] & board.pawns & board.occupied_co[board.turn]:
@@ -2324,10 +2284,6 @@ class FallbackEngine:
       pass
     return self.best_move
 
-
-# ---------------------------------------------------------------------------
-# Public Entrypoint
-# ---------------------------------------------------------------------------
 _FAST_ENGINE = FastEngine()
 _FALLBACK_ENGINE = FallbackEngine()
 

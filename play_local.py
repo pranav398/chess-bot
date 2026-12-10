@@ -17,6 +17,7 @@ import argparse
 import os
 import sys
 import random
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 if sys.version_info < (3, 10):
@@ -50,6 +51,76 @@ def make_player(spec, name=None, my_color=None):
     return BotProcess(path, name=name or (spec if spec in NAMED else None))
 
 
+def run_game(job):
+    (
+        game_number, position_id, me_spec, me_name, opponent_spec, me_white,
+        time_limit, variant, show_moves, buffer_moves
+    ) = job
+    me = make_player(me_spec, me_name)
+    opponent = make_player(
+        opponent_spec,
+        my_color="black" if me_white else "white"
+    )
+    white, black = (me, opponent) if me_white else (opponent, me)
+    move_lines = []
+
+    def show(board, move, secs):
+        if show_moves:
+            side = "White" if board.turn else "Black"
+            line = (
+                f"  {board.fullmove_number:>3}"
+                f"{'.' if board.turn else '...'} "
+                f"{board.san(move):<8} "
+                f"({side}, {secs:.3f}s)"
+            )
+            if buffer_moves:
+                move_lines.append(line)
+            else:
+                print(line)
+
+    result = play_game(
+        white,
+        black,
+        position_id,
+        time_limit,
+        variant=variant,
+        on_move=show
+    )
+    return game_number, position_id, me_white, me.name, opponent.name, result, move_lines
+
+
+def report_game(record, show_moves):
+    game_number, position_id, me_white, me_name, opponent_name, result, move_lines = record
+    white_name, black_name = (me_name, opponent_name) if me_white else (opponent_name, me_name)
+
+    print(
+        f"\nGame {game_number + 1}: {white_name} (White) vs {black_name} (Black), "
+        f"position #{position_id}"
+    )
+    print(f"Your bot is {'White' if me_white else 'Black'}.")
+
+    if show_moves and move_lines:
+        print("\n".join(move_lines))
+
+    my_points = result.score_for(me_white)
+    verdict = {1.0: "WIN", 0.0: "LOSS", 0.5: "DRAW"}[my_points]
+    print(
+        f"\nResult: {result.result} - {result.reason}, "
+        f"{result.plies} plies [{me_name}: {verdict}]"
+    )
+
+    my_times = result.think_times.get(me_name, [])
+    if my_times:
+        print(
+            f"Thinking time: avg {sum(my_times) / len(my_times):.3f}s, "
+            f"max {max(my_times):.3f}s"
+        )
+
+    if result.error:
+        print("DETAILS:", result.error.strip())
+    return my_points
+
+
 def main():
     ap = argparse.ArgumentParser(
         description="Play local Chess960 games against bots or a remote human."
@@ -78,6 +149,12 @@ def main():
         action="store_true",
         help="play every Chess960 position in order, once with each bot colour (1920 games)"
     )
+    ap.add_argument(
+        "--shards",
+        type=int,
+        default=1,
+        help="number of worker processes for running games in parallel (default: 1)"
+    )
 
     ap.add_argument(
         "--my-color",
@@ -103,6 +180,9 @@ def main():
 
     args = ap.parse_args()
 
+    if args.shards < 1:
+        sys.exit("--shards must be at least 1.")
+
     if args.all_960:
         if args.position is not None:
             sys.exit("--all-960 cannot be combined with --position.")
@@ -120,6 +200,8 @@ def main():
         sys.exit(str(e))
 
     if args.vs == "human":
+        if args.shards != 1:
+            sys.exit("--shards cannot be used with human mode.")
         if args.my_color is None:
             sys.exit(
                 "Remote human mode requires --my-color white or --my-color black."
@@ -169,7 +251,7 @@ def main():
     )
 
     score = {"me": 0.0, "opp": 0.0}
-    pgns = []
+    pgns = [None] * args.games
 
     rules = "" if args.variant == "standard" else f" with {args.variant} rules"
 
@@ -178,85 +260,48 @@ def main():
         f"at {args.time}s per move.\n"
     )
 
+    jobs = []
     for g in range(args.games):
-        pid = positions[g // 2]
-
         if args.vs == "human":
             me_white = args.my_color == "white"
         else:
             me_white = (g % 2 == 0)
-
-        me = make_player(args.me, me_name)
-
-        opp = make_player(
+        jobs.append((
+            g,
+            positions[g // 2],
+            args.me,
+            me_name,
             args.vs,
-            my_color="black" if me_white else "white"
-        )
-
-        white, black = (me, opp) if me_white else (opp, me)
-
-        def show(board, move, secs):
-            if args.show:
-                side = "White" if board.turn else "Black"
-                print(
-                    f"  {board.fullmove_number:>3}"
-                    f"{'.' if board.turn else '...'} "
-                    f"{board.san(move):<8} "
-                    f"({side}, {secs:.3f}s)"
-                )
-
-        print(
-            f"\nGame {g + 1}: "
-            f"{white.name} (White) vs {black.name} (Black), "
-            f"position #{pid}"
-        )
-
-        print(
-            f"Your bot is {'White' if me_white else 'Black'}."
-        )
-
-        r = play_game(
-            white,
-            black,
-            pid,
+            me_white,
             args.time,
-            variant=args.variant,
-            on_move=show
-        )
+            args.variant,
+            args.show,
+            args.shards > 1,
+        ))
 
-        my_points = r.score_for(me_white)
+    def collect(record):
+        game_number = record[0]
+        result = record[5]
+        points = report_game(record, args.show)
+        score["me"] += points
+        score["opp"] += 1 - points
+        pgns[game_number] = result.pgn
 
-        score["me"] += my_points
-        score["opp"] += 1 - my_points
+    if args.shards == 1:
+        for job in jobs:
+            collect(run_game(job))
+    else:
+        print(f"Using {args.shards} worker processes.")
+        with ProcessPoolExecutor(max_workers=args.shards) as executor:
+            futures = [executor.submit(run_game, job) for job in jobs]
+            for future in as_completed(futures):
+                collect(future.result())
 
-        verdict = {
-            1.0: "WIN",
-            0.0: "LOSS",
-            0.5: "DRAW"
-        }[my_points]
-
-        print(
-            f"\nResult: {r.result} - {r.reason}, "
-            f"{r.plies} plies [{me.name}: {verdict}]"
-        )
-
-        my_times = r.think_times.get(me.name, [])
-
-        if my_times:
-            print(
-                f"Thinking time: avg "
-                f"{sum(my_times) / len(my_times):.3f}s, "
-                f"max {max(my_times):.3f}s"
-            )
-
-        if r.error:
-            print("DETAILS:", r.error.strip())
-
-        pgns.append(r.pgn)
+    opponent_name = make_player(args.vs).name
 
     print(
-        f"\nFinal score: {me.name} "
-        f"{score['me']:g} - {score['opp']:g} {opp.name}"
+        f"\nFinal score: {me_name or make_player(args.me).name} "
+        f"{score['me']:g} - {score['opp']:g} {opponent_name}"
     )
 
     if args.pgn:

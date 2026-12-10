@@ -72,6 +72,7 @@ def get_move(board: chess.Board, time_limit: float) -> chess.Move:
 python play_local.py                          # vs house level 1, 4 games
 python play_local.py --vs level2 --games 10   # vs house level 2
 python play_local.py --vs level2 --all-960    # all positions in order, both colours (1920 games)
+python play_local.py --vs level2 --all-960 --shards 11  # run games in up to 11 worker processes
 python play_local.py --vs greedy --show       # print every move
 python play_local.py --vs human               # play against your bot yourself
 python play_local.py --vs level2 --pgn g.pgn  # save games (replay at lichess.org/paste)
