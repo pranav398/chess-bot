@@ -20,6 +20,28 @@ from pathlib import Path
 from . import config
 
 WORKER = Path(__file__).with_name("worker.py")
+MEMORY_LIMIT_BYTES = config.MEMORY_LIMIT_MB * 1024 * 1024
+
+
+def _limit_bot_process():
+    """Apply the competition resource limits to a bot worker process."""
+    if os.name == "posix":
+        try:
+            import resource
+
+            resource.setrlimit(
+                resource.RLIMIT_AS,
+                (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES),
+            )
+        except (ImportError, OSError, ValueError):
+            pass
+
+        try:
+            allowed = os.sched_getaffinity(0)
+            if allowed:
+                os.sched_setaffinity(0, {min(allowed)})
+        except (AttributeError, OSError):
+            pass
 
 
 class BotFailure(Exception):
@@ -56,8 +78,9 @@ def resolve_bot_file(path):
 
 class BotProcess:
 
-    def __init__(self, path, name=None, stderr=None):
+    def __init__(self, path, name=None, stderr=None, limit_resources=True):
         self.file = resolve_bot_file(path)
+        self.limit_resources = limit_resources
 
         self.name = name or (
             self.file.parent.name
@@ -91,7 +114,8 @@ class BotProcess:
             text=True,
             encoding="utf-8",
             bufsize=1,
-            env=env
+            env=env,
+            preexec_fn=_limit_bot_process if self.limit_resources and os.name == "posix" else None,
         )
 
         threading.Thread(
