@@ -39,6 +39,8 @@ NAMED = {
     "stockfish1320": KIT / "practice" / "stockfish1320.py",
     "stockfish1500": KIT / "practice" / "stockfish1500.py",
     "stockfish2100": KIT / "practice" / "stockfish2100.py",
+    "stockfish2300": KIT / "practice" / "stockfish2300.py",
+    "stockfish2500": KIT / "practice" / "stockfish2500.py",
     "stockfish2800": KIT / "practice" / "stockfish2800.py",
 }
 
