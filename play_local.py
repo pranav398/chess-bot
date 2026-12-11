@@ -50,12 +50,7 @@ def make_player(spec, name=None, my_color=None):
         return HumanPlayer(my_color=my_color)
 
     path = NAMED.get(spec, spec)
-    is_stockfish = spec.startswith("stockfish")
-    return BotProcess(
-        path,
-        name=name or (spec if spec in NAMED else None),
-        limit_resources=not is_stockfish,
-    )
+    return BotProcess(path, name=name or (spec if spec in NAMED else None))
 
 
 def run_game(job):
